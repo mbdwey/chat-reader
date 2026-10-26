@@ -13,7 +13,7 @@ describe('parseChatExport', () => {
     expect(unparsedLineCount).toBe(0)
     expect(messages).toHaveLength(5)
     expect(messages[0].sender).toBe('hesham')
-    expect(messages[0].body).toBe('HI')
+    expect(messages[0].body).toBe('Hi')
     expect(messages[1].sender).toBe('Mohamed')
     expect(messages[1].body).toBe('Hi Back')
     expect(messages[4].body).toBe('Oki')
@@ -32,6 +32,16 @@ second line`
     const { messages } = parseChatExport(raw)
     expect(messages).toHaveLength(1)
     expect(messages[0].body).toBe('hi')
+  })
+
+  it('parses iOS bracketed format with seconds and LRM marks', () => {
+    const raw = '\u200e[06/10/2025, 1:32:31\u202fPM] hesham: \u200eimage omitted\n[06/10/2025, 1:32:31\u202fPM] hesham: hi'
+    const { messages, unparsedLineCount } = parseChatExport(raw)
+    expect(unparsedLineCount).toBe(0)
+    expect(messages).toHaveLength(2)
+    expect(messages[0].sender).toBe('hesham')
+    expect(messages[0].body).toBe('image omitted')
+    expect(messages[1].timestamp).toEqual(new Date(2025, 9, 6, 13, 32))
   })
 
   it('builds year/month timeline from messages', () => {

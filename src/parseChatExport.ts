@@ -11,19 +11,22 @@ export type ParseResult = {
   unparsedLineCount: number
 }
 
-const MESSAGE_LINE =
-  /^(\d{1,2}\/\d{1,2}\/\d{4}),\s*(\d{1,2}:\d{2}\s*[ap]m)\s*-\s([^:]+):\s(.*)$/i
+// Android: "24/02/2016, 12:43 pm - name: msg"  iOS: "[24/02/2016, 12:43:05 PM] name: msg"
+const PREFIX = String.raw`^\[?(\d{1,2}\/\d{1,2}\/\d{4}),\s*(\d{1,2}:\d{2}(?::\d{2})?\s*[ap]m)\]?\s*(?:-\s)?`
 
-const SYSTEM_LINE =
-  /^(\d{1,2}\/\d{1,2}\/\d{4}),\s*(\d{1,2}:\d{2}\s*[ap]m)\s*-\s(.+)$/i
+const MESSAGE_LINE = new RegExp(PREFIX + String.raw`([^:]+):\s(.*)$`, 'i')
+
+const SYSTEM_LINE = new RegExp(PREFIX + '(.+)$', 'i')
 
 function normalizeRaw(text: string): string {
-  return text.replace(/\u202f/g, ' ').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  return text
+    .replace(/\u202f/g, ' ')
+    .replace(/[\u200e\u200f]/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
 }
 
 function parseTimestamp(datePart: string, timePart: string): Date {
   const [day, month, year] = datePart.split('/').map((n) => parseInt(n, 10))
-  const match = timePart.trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/i)
+  const match = timePart.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)$/i)
   if (!match) {
     return new Date(year, month - 1, day)
   }
