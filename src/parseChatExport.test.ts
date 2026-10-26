@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildChatTimeline, parseChatExport } from './parseChatExport'
+import {
+  buildChatTimeline,
+  parseChatExport,
+  splitAttachment,
+} from './parseChatExport'
 
 const SAMPLE = `24/02/2016, 12:43 pm - hesham: Hi
 24/02/2016, 7:22 pm - Mohamed: Hi Back
@@ -42,6 +46,14 @@ second line`
     expect(messages[0].sender).toBe('hesham')
     expect(messages[0].body).toBe('image omitted')
     expect(messages[1].timestamp).toEqual(new Date(2025, 9, 6, 13, 32))
+  })
+
+  it('splits attachment references out of the body', () => {
+    expect(splitAttachment('<attached: 00000005-PHOTO-2026-03-29.jpg>')).toEqual({
+      text: '',
+      file: '00000005-PHOTO-2026-03-29.jpg',
+    })
+    expect(splitAttachment('just text')).toEqual({ text: 'just text' })
   })
 
   it('builds year/month timeline from messages', () => {

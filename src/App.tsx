@@ -7,6 +7,7 @@ import {
   monthKey,
   parseChatExport,
   senderColor,
+  splitAttachment,
   type ChatMessage,
   type TimelineYear,
 } from './parseChatExport'
@@ -36,18 +37,13 @@ function participantsInOrder(messages: ChatMessage[]): string[] {
 function FileDropzone({
   onFile,
 }: {
-  onFile: (name: string, text: string) => void
+  onFile: (files: File[]) => void
 }) {
   const [dragOver, setDragOver] = useState(false)
 
-  const handleFiles = useCallback(
-    (files: FileList | null) => {
-      const file = files?.[0]
-      if (!file) return
-      file.text().then((text) => onFile(file.name, text))
-    },
-    [onFile],
-  )
+  const handleFiles = (files: FileList | null) => {
+    if (files?.length) onFile([...files])
+  }
 
   return (
     <label
@@ -65,13 +61,14 @@ function FileDropzone({
     >
       <input
         type="file"
-        accept=".txt,text/plain"
+        multiple
         hidden
         onChange={(e) => handleFiles(e.target.files)}
       />
       <span className="dropzone__title">Import chat export</span>
       <span className="dropzone__hint">
-        Drop a WhatsApp <code>.txt</code> export here, or click to browse
+        Drop a WhatsApp <code>.txt</code> export (plus its photos, audio and
+        files) here, or click to browse
       </span>
     </label>
   )
@@ -186,18 +183,64 @@ function BookmarkPanel({
   )
 }
 
+const IMAGE = /\.(jpe?g|png|gif|webp|heic)$/i
+const AUDIO = /\.(opus|m4a|mp3|ogg|aac|wav)$/i
+const VIDEO = /\.(mp4|mov|webm|3gp)$/i
+
+function Attachment({ name, version }: { name: string; version: number }) {
+  const [url, setUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    let objectUrl: string | undefined
+    storage.loadAttachment(name).then((blob) => {
+      if (!blob || !live) return
+      objectUrl = URL.createObjectURL(blob)
+      setUrl(objectUrl)
+    })
+    return () => {
+      live = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [name, version])
+
+  if (!url) {
+    return (
+      <span className="attachment attachment--missing" title="Not added yet">
+        📎 {name}
+      </span>
+    )
+  }
+  if (IMAGE.test(name)) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer">
+        <img className="attachment" src={url} alt={name} loading="lazy" />
+      </a>
+    )
+  }
+  if (AUDIO.test(name)) return <audio className="attachment" src={url} controls />
+  if (VIDEO.test(name)) return <video className="attachment" src={url} controls />
+  return (
+    <a className="attachment" href={url} target="_blank" rel="noreferrer">
+      📎 {name}
+    </a>
+  )
+}
+
 function MessageRow({
   msg,
   isOutgoing,
   showNameInBubble,
   bookmarked,
   onToggleBookmark,
+  attVersion,
 }: {
   msg: ChatMessage
   isOutgoing: boolean
   showNameInBubble: boolean
   bookmarked: boolean
   onToggleBookmark: (id: string) => void
+  attVersion: number
 }) {
   if (msg.isSystem) {
     return (
@@ -208,6 +251,7 @@ function MessageRow({
   }
 
   const nameColor = senderColor(msg.sender, INCOMING_NAME_COLORS)
+  const { text, file } = splitAttachment(msg.body)
 
   return (
     <div
@@ -221,9 +265,12 @@ function MessageRow({
             {msg.sender}
           </div>
         )}
-        <p className="message__body" dir="auto">
-          {msg.body}
-        </p>
+        {file && <Attachment name={file} version={attVersion} />}
+        {text && (
+          <p className="message__body" dir="auto">
+            {text}
+          </p>
+        )}
         <time className="message__time" dateTime={msg.timestamp.toISOString()}>
           {formatTime(msg.timestamp)}
         </time>
@@ -242,6 +289,7 @@ function ChatView({
   onScrollToMessageDone,
   bookmarks,
   onToggleBookmark,
+  attVersion,
 }: {
   messages: ChatMessage[]
   meSender: string
@@ -252,6 +300,7 @@ function ChatView({
   onScrollToMessageDone: () => void
   bookmarks: Set<string>
   onToggleBookmark: (id: string) => void
+  attVersion: number
 }) {
   const paneRef = useRef<HTMLDivElement>(null)
   const isGroup = participants.length > 2
@@ -366,6 +415,7 @@ function ChatView({
               showNameInBubble={row.showNameInBubble ?? false}
               bookmarked={bookmarks.has(row.msg!.id)}
               onToggleBookmark={onToggleBookmark}
+              attVersion={attVersion}
             />
           ),
         )}
@@ -388,6 +438,7 @@ function App() {
   const [ready, setReady] = useState(false)
   const [bookmarks, setBookmarks] = useState<Set<string>>(() => new Set())
   const [scrollToMessage, setScrollToMessage] = useState<string | null>(null)
+  const [attVersion, setAttVersion] = useState(0)
 
   const participants = useMemo(
     () => (messages ? participantsInOrder(messages) : []),
@@ -419,6 +470,17 @@ function App() {
       storage.saveBookmarks([])
     }
   }, [])
+
+  const addAttachments = (files: File[]) =>
+    storage.saveAttachments(files).then(() => setAttVersion((v) => v + 1))
+
+  const importFiles = async (files: File[]) => {
+    const chat = files.find((f) => f.name.toLowerCase().endsWith('.txt'))
+    if (!chat) return
+    onFile(chat.name, await chat.text())
+    await storage.clearAttachments()
+    await addAttachments(files.filter((f) => f !== chat))
+  }
 
   useEffect(() => {
     Promise.all([storage.loadFile(), storage.loadBookmarks()]).then(
@@ -499,6 +561,7 @@ function App() {
     setActiveMonth(null)
     setBookmarks(new Set())
     storage.clearFile()
+    storage.clearAttachments()
     storage.saveScroll(0)
     storage.saveBookmarks([])
   }
@@ -515,7 +578,7 @@ function App() {
       </header>
 
       {!messages ? (
-        <FileDropzone onFile={onFile} />
+        <FileDropzone onFile={importFiles} />
       ) : (
         <div className="app-shell">
           <TimelineNav
@@ -570,6 +633,18 @@ function App() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              <label className="toolbar__reset">
+                Add attachments
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    if (e.target.files) addAttachments([...e.target.files])
+                    e.target.value = ''
+                  }}
+                />
+              </label>
               <button type="button" className="toolbar__reset" onClick={reset}>
                 Import another
               </button>
@@ -589,6 +664,7 @@ function App() {
                 onScrollToMessageDone={onScrollToMessageDone}
                 bookmarks={bookmarks}
                 onToggleBookmark={toggleBookmark}
+                attVersion={attVersion}
               />
             ) : (
               <p className="empty-search">No messages match your search.</p>
