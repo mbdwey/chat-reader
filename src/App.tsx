@@ -87,10 +87,18 @@ function TimelineNav({
   activeMonth: string | null
   onJumpToMonth: (monthKey: string) => void
 }) {
+  const navRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    navRef.current
+      ?.querySelector('.timeline-nav__month-btn--active')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [activeMonth, expandedYears])
+
   if (timeline.length === 0) return null
 
   return (
-    <nav className="timeline-nav" aria-label="Jump to month">
+    <nav className="timeline-nav" aria-label="Jump to month" ref={navRef}>
       <h2 className="timeline-nav__title">Timeline</h2>
       <ul className="timeline-nav__years">
         {timeline.map(({ year, months }) => {
@@ -189,6 +197,7 @@ const VIDEO = /\.(mp4|mov|webm|3gp)$/i
 
 function Attachment({ name, version }: { name: string; version: number }) {
   const [url, setUrl] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     let live = true
@@ -213,9 +222,23 @@ function Attachment({ name, version }: { name: string; version: number }) {
   }
   if (IMAGE.test(name)) {
     return (
-      <a href={url} target="_blank" rel="noreferrer">
-        <img className="attachment" src={url} alt={name} loading="lazy" />
-      </a>
+      <>
+        <button
+          type="button"
+          className="attachment__open"
+          onClick={() => dialogRef.current?.showModal()}
+        >
+          <img className="attachment" src={url} alt={name} loading="lazy" />
+        </button>
+        {/* ponytail: native <dialog> gives Esc-to-close and backdrop for free */}
+        <dialog
+          ref={dialogRef}
+          className="lightbox"
+          onClick={() => dialogRef.current?.close()}
+        >
+          <img src={url} alt={name} />
+        </dialog>
+      </>
     )
   }
   if (AUDIO.test(name)) return <audio className="attachment" src={url} controls />
@@ -290,6 +313,7 @@ function ChatView({
   bookmarks,
   onToggleBookmark,
   attVersion,
+  onVisibleMonth,
 }: {
   messages: ChatMessage[]
   meSender: string
@@ -301,6 +325,7 @@ function ChatView({
   bookmarks: Set<string>
   onToggleBookmark: (id: string) => void
   attVersion: number
+  onVisibleMonth: (monthKey: string) => void
 }) {
   const paneRef = useRef<HTMLDivElement>(null)
   const isGroup = participants.length > 2
@@ -379,17 +404,33 @@ function ChatView({
   useEffect(() => {
     const pane = paneRef.current
     if (!pane) return
+    // Current month = last month divider at or above the top of the pane.
+    const reportMonth = () => {
+      const top = pane.getBoundingClientRect().top + 8
+      let current: HTMLElement | undefined
+      for (const el of pane.querySelectorAll<HTMLElement>('[id^="month-"]')) {
+        if (el.getBoundingClientRect().top > top) break
+        current = el
+      }
+      current ??= pane.querySelector<HTMLElement>('[id^="month-"]') ?? undefined
+      if (current) onVisibleMonth(current.id.slice('month-'.length))
+    }
     storage.loadScroll().then((pos) => {
       if (pos) pane.scrollTop = pos
+      reportMonth()
     })
     let timer: ReturnType<typeof setTimeout>
+    let frame = 0
     const onScroll = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(reportMonth)
       clearTimeout(timer)
       timer = setTimeout(() => storage.saveScroll(pane.scrollTop), 250)
     }
     pane.addEventListener('scroll', onScroll)
     return () => {
       clearTimeout(timer)
+      cancelAnimationFrame(frame)
       pane.removeEventListener('scroll', onScroll)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -521,6 +562,12 @@ function App() {
     setScrollToMonth(key)
   }
 
+  const onVisibleMonth = useCallback((key: string) => {
+    const year = parseInt(key.split('-')[0], 10)
+    setActiveMonth(key)
+    setExpandedYears((prev) => (prev.has(year) ? prev : new Set(prev).add(year)))
+  }, [])
+
   const onScrollToMonthDone = useCallback(() => {
     setScrollToMonth(null)
   }, [])
@@ -574,6 +621,9 @@ function App() {
         <h1>Chat Reader</h1>
         <p className="header__sub">
           Turn WhatsApp text exports into an easy-to-read conversation
+        </p>
+        <p className="header__note">
+          Not affiliated with WhatsApp or Meta.
         </p>
       </header>
 
@@ -665,6 +715,7 @@ function App() {
                 bookmarks={bookmarks}
                 onToggleBookmark={toggleBookmark}
                 attVersion={attVersion}
+                onVisibleMonth={onVisibleMonth}
               />
             ) : (
               <p className="empty-search">No messages match your search.</p>

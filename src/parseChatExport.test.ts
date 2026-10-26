@@ -5,26 +5,26 @@ import {
   splitAttachment,
 } from './parseChatExport'
 
-const SAMPLE = `24/02/2016, 12:43 pm - hesham: Hi
-24/02/2016, 7:22 pm - Mohamed: Hi Back
-25/02/2016, 1:33 am - hesham: Are you comming
-25/02/2016, 1:34 am - Mohamed: yes
-25/02/2016, 1:34 am - hesham: Oki`
+const SAMPLE = `24/02/2016, 12:43 pm - sara: Hi
+24/02/2016, 7:22 pm - Omar: Hi Back
+25/02/2016, 1:33 am - sara: Are you comming
+25/02/2016, 1:34 am - Omar: yes
+25/02/2016, 1:34 am - sara: Oki`
 
 describe('parseChatExport', () => {
   it('parses WhatsApp-style lines with Arabic text', () => {
     const { messages, unparsedLineCount } = parseChatExport(SAMPLE)
     expect(unparsedLineCount).toBe(0)
     expect(messages).toHaveLength(5)
-    expect(messages[0].sender).toBe('hesham')
+    expect(messages[0].sender).toBe('sara')
     expect(messages[0].body).toBe('Hi')
-    expect(messages[1].sender).toBe('Mohamed')
+    expect(messages[1].sender).toBe('Omar')
     expect(messages[1].body).toBe('Hi Back')
     expect(messages[4].body).toBe('Oki')
   })
 
   it('merges continuation lines into the previous message', () => {
-    const raw = `24/02/2016, 12:43 pm - hesham: line one
+    const raw = `24/02/2016, 12:43 pm - sara: line one
 second line`
     const { messages } = parseChatExport(raw)
     expect(messages).toHaveLength(1)
@@ -32,18 +32,18 @@ second line`
   })
 
   it('normalizes narrow no-break space before am/pm', () => {
-    const raw = '24/02/2016, 12:43\u202fpm - hesham: hi'
+    const raw = '24/02/2016, 12:43\u202fpm - sara: hi'
     const { messages } = parseChatExport(raw)
     expect(messages).toHaveLength(1)
     expect(messages[0].body).toBe('hi')
   })
 
   it('parses iOS bracketed format with seconds and LRM marks', () => {
-    const raw = '\u200e[06/10/2025, 1:32:31\u202fPM] hesham: \u200eimage omitted\n[06/10/2025, 1:32:31\u202fPM] hesham: hi'
+    const raw = '\u200e[06/10/2025, 1:32:31\u202fPM] sara: \u200eimage omitted\n[06/10/2025, 1:32:31\u202fPM] sara: hi'
     const { messages, unparsedLineCount } = parseChatExport(raw)
     expect(unparsedLineCount).toBe(0)
     expect(messages).toHaveLength(2)
-    expect(messages[0].sender).toBe('hesham')
+    expect(messages[0].sender).toBe('sara')
     expect(messages[0].body).toBe('image omitted')
     expect(messages[1].timestamp).toEqual(new Date(2025, 9, 6, 13, 32))
   })
