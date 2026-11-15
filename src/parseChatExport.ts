@@ -6,33 +6,64 @@ export type ChatMessage = {
   isSystem?: boolean
 }
 
+export type ExportFormat = 'android' | 'ios'
+
 export type ParseResult = {
   messages: ChatMessage[]
+  /** Detected once per import; null when no line looks like a message. */
+  format: ExportFormat | null
   unparsedLineCount: number
 }
 
-const MESSAGE_LINE =
-  /^(\d{1,2}\/\d{1,2}\/\d{4}),\s*(\d{1,2}:\d{2}\s*[ap]m)\s*-\s([^:]+):\s(.*)$/i
+const DATE = String.raw`(\d{1,2}\/\d{1,2}\/\d{2,4})`
+const TIME = String.raw`(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)`
 
-const SYSTEM_LINE =
-  /^(\d{1,2}\/\d{1,2}\/\d{4}),\s*(\d{1,2}:\d{2}\s*[ap]m)\s*-\s(.+)$/i
+// Android: "24/02/2016, 12:43 pm - Sender: body"
+const ANDROID_HEADER = new RegExp(`^${DATE},\\s*${TIME}\\s-\\s(.*)$`, 'i')
+// iOS: "[16/11/2025, 11:06:23 AM] Sender: body"
+const IOS_HEADER = new RegExp(`^\\[${DATE},\\s*${TIME}\\]\\s?(.*)$`, 'i')
+
+const SENDER_AND_BODY = /^([^:]+):(?:\s(.*))?$/
+
+// Invisible direction marks / BOM that WhatsApp puts before "[" and attachments.
+const LEADING_MARKS = /^[\u200e\u200f\u202a-\u202e\ufeff]+/
+
+/**
+ * Decide the export format once per file. A real export starts with a message
+ * header, so the first line that looks like one settles it.
+ */
+function detectFormat(lines: string[]): ExportFormat | null {
+  for (const line of lines) {
+    const candidate = line.replace(LEADING_MARKS, '')
+    if (IOS_HEADER.test(candidate)) return 'ios'
+    if (ANDROID_HEADER.test(candidate)) return 'android'
+  }
+  return null
+}
 
 function normalizeRaw(text: string): string {
-  return text.replace(/\u202f/g, ' ').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  return text
+    .replace(/[\u202f\u00a0]/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
 }
 
 function parseTimestamp(datePart: string, timePart: string): Date {
-  const [day, month, year] = datePart.split('/').map((n) => parseInt(n, 10))
-  const match = timePart.trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/i)
+  const [day, month, rawYear] = datePart.split('/').map((n) => parseInt(n, 10))
+  const year = rawYear < 100 ? 2000 + rawYear : rawYear
+  const match = timePart
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i)
   if (!match) {
     return new Date(year, month - 1, day)
   }
   let hours = parseInt(match[1], 10)
   const minutes = parseInt(match[2], 10)
-  const meridiem = match[3].toLowerCase()
+  const seconds = match[3] ? parseInt(match[3], 10) : 0
+  const meridiem = match[4]?.toLowerCase()
   if (meridiem === 'pm' && hours !== 12) hours += 12
   if (meridiem === 'am' && hours === 12) hours = 0
-  return new Date(year, month - 1, day, hours, minutes)
+  return new Date(year, month - 1, day, hours, minutes, seconds)
 }
 
 function dayKey(date: Date): string {
@@ -98,33 +129,37 @@ export function parseChatExport(raw: string): ParseResult {
   const messages: ChatMessage[] = []
   let unparsedLineCount = 0
   let id = 0
+  const format = detectFormat(lines)
+  const headerPattern =
+    format === 'ios' ? IOS_HEADER : format === 'android' ? ANDROID_HEADER : null
 
   for (const line of lines) {
     const trimmed = line.trimEnd()
     if (trimmed === '') continue
 
-    const msgMatch = trimmed.match(MESSAGE_LINE)
-    if (msgMatch) {
-      const [, datePart, timePart, sender, body] = msgMatch
-      messages.push({
-        id: String(id++),
-        timestamp: parseTimestamp(datePart, timePart),
-        sender: sender.trim(),
-        body,
-      })
-      continue
-    }
-
-    const sysMatch = trimmed.match(SYSTEM_LINE)
-    if (sysMatch) {
-      const [, datePart, timePart, rest] = sysMatch
-      messages.push({
-        id: String(id++),
-        timestamp: parseTimestamp(datePart, timePart),
-        sender: '',
-        body: rest.trim(),
-        isSystem: true,
-      })
+    const header = headerPattern
+      ? trimmed.replace(LEADING_MARKS, '').match(headerPattern)
+      : null
+    if (header) {
+      const [, datePart, timePart, rest] = header
+      const timestamp = parseTimestamp(datePart, timePart)
+      const msgMatch = rest.match(SENDER_AND_BODY)
+      if (msgMatch) {
+        messages.push({
+          id: String(id++),
+          timestamp,
+          sender: msgMatch[1].trim(),
+          body: (msgMatch[2] ?? '').replace(LEADING_MARKS, ''),
+        })
+      } else {
+        messages.push({
+          id: String(id++),
+          timestamp,
+          sender: '',
+          body: rest.trim(),
+          isSystem: true,
+        })
+      }
       continue
     }
 
@@ -136,7 +171,7 @@ export function parseChatExport(raw: string): ParseResult {
     }
   }
 
-  return { messages, unparsedLineCount }
+  return { messages, format, unparsedLineCount }
 }
 
 export function senderColor(sender: string, palette: string[]): string {
