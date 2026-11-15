@@ -488,7 +488,7 @@ function App() {
     if (other) setMeSender(other)
   }
 
-  const reset = () => {
+  const clearView = () => {
     setFileName(null)
     setMessages(null)
     setUnparsed(0)
@@ -498,9 +498,28 @@ function App() {
     setScrollToMonth(null)
     setActiveMonth(null)
     setBookmarks(new Set())
+    setScrollToMessage(null)
+  }
+
+  const reset = () => {
+    clearView()
     storage.clearFile()
     storage.saveScroll(0)
     storage.saveBookmarks([])
+  }
+
+  const deleteAll = async () => {
+    const ok = window.confirm(
+      'Delete the saved chat, bookmarks and reading position from this browser? This cannot be undone.',
+    )
+    if (!ok) return
+    try {
+      await storage.clearAll()
+    } catch {
+      window.alert('Could not delete the saved data. Please try again.')
+      return
+    }
+    clearView()
   }
 
   if (!ready) return <div className="app" />
@@ -572,6 +591,14 @@ function App() {
               />
               <button type="button" className="toolbar__reset" onClick={reset}>
                 Import another
+              </button>
+              <button
+                type="button"
+                className="toolbar__delete"
+                onClick={deleteAll}
+                title="Remove the saved chat, bookmarks and reading position from this browser"
+              >
+                Delete all data
               </button>
             </div>
             <p className="legend">

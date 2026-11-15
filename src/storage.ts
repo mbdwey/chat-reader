@@ -39,6 +39,17 @@ async function del(key: string): Promise<void> {
   })
 }
 
+/** Remove everything the app has stored in this browser. */
+export async function clearAll(): Promise<void> {
+  const db = await openDB()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite')
+    tx.objectStore(STORE).clear()
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
 export type SavedFile = { name: string; text: string }
 
 export const saveFile = (file: SavedFile) => set('file', file)
