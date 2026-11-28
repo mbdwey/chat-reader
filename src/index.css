@@ -10,8 +10,8 @@
   --chat-pane: #e8ecef;
   --bubble-them-bg: #ffffff;
   --bubble-them-border: #e5e4e7;
-  --bubble-me-bg: #dcf8c6;
-  --bubble-me-border: #c5e1b8;
+  --bubble-me-bg: #dbeafe;
+  --bubble-me-border: #bfdbfe;
   --bubble-me-text: #111827;
 
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -35,12 +35,12 @@
     --accent: #60a5fa;
     --accent-bg: rgba(96, 165, 250, 0.12);
     --accent-border: rgba(96, 165, 250, 0.45);
-    --chat-pane: #0b141a;
-    --bubble-them-bg: #1f2c34;
-    --bubble-them-border: #2a3942;
-    --bubble-me-bg: #005c4b;
-    --bubble-me-border: #017561;
-    --bubble-me-text: #e9edef;
+    --chat-pane: #0d1117;
+    --bubble-them-bg: #1f2937;
+    --bubble-them-border: #374151;
+    --bubble-me-bg: #1e3a5f;
+    --bubble-me-border: #2b4c7a;
+    --bubble-me-text: #e5e7eb;
   }
 }
 

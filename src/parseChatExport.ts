@@ -41,6 +41,14 @@ function detectFormat(lines: string[]): ExportFormat | null {
   return null
 }
 
+const ATTACHED = /<attached: ([^>]+)>/
+
+/** Splits an iOS "<attached: file>" reference out of a message body. */
+export function splitAttachment(body: string): { text: string; file?: string } {
+  const m = body.match(ATTACHED)
+  return m ? { text: body.replace(ATTACHED, '').trim(), file: m[1] } : { text: body }
+}
+
 function normalizeRaw(text: string): string {
   return text
     .replace(/[\u202f\u00a0]/g, ' ')

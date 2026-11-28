@@ -1,13 +1,15 @@
 const DB_NAME = 'chatreader'
 const STORE = 'kv'
 
+let dbPromise: Promise<IDBDatabase> | undefined
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  return (dbPromise ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1)
     req.onupgradeneeded = () => req.result.createObjectStore(STORE)
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
-  })
+  }))
 }
 
 async function get<T>(key: string): Promise<T | undefined> {
@@ -29,7 +31,7 @@ async function set(key: string, value: unknown): Promise<void> {
   })
 }
 
-async function del(key: string): Promise<void> {
+async function del(key: IDBValidKey | IDBKeyRange): Promise<void> {
   const db = await openDB()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite')
@@ -57,5 +59,10 @@ export const loadFile = () => get<SavedFile>('file')
 export const clearFile = () => del('file')
 export const saveScroll = (pos: number) => set('scroll', pos)
 export const loadScroll = () => get<number>('scroll')
+export const saveAttachments = (files: File[]) =>
+  Promise.all(files.map((f) => set(`att:${f.name}`, f)))
+export const loadAttachment = (name: string) => get<Blob>(`att:${name}`)
+export const clearAttachments = () =>
+  del(IDBKeyRange.bound('att:', 'att:\uffff'))
 export const saveBookmarks = (ids: string[]) => set('bookmarks', ids)
 export const loadBookmarks = () => get<string[]>('bookmarks')
